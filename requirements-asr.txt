@@ -1,0 +1,21 @@
+# Seamless Offline ASR Research & Evaluation Dependencies (.venv-asr - Python 3.10.11)
+
+# Deep Learning & Hugging Face Ecosystem
+torch==2.14.1
+transformers==5.20.2
+datasets==5.1.0
+accelerate==1.15.0
+evaluate==0.4.6
+
+# Audio Processing & Feature Extraction
+librosa==0.11.0
+soundfile==0.14.0
+torchcodec==0.16.0
+
+# Numerical Computing & ASR Metrics
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+jiwer==4.0.0
+requests==2.34.2

@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seamless - Real-Time Call</title>
+    <style>
+        :root {
+            --bg-body: #070b14;
+            --bg-shell: #0b1120;
+            --bg-panel: #111827;
+            --bg-elevated: #1e293b;
+            --border-subtle: #1e293b;
+            --border-bright: #334155;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-en: #38bdf8;
+            --accent-ru: #c084fc;
+            --brand-blue: #0284c7;
+            --danger-red: #dc2626;
+            --success-green: #16a34a;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            margin: 0;
+            padding: 12px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 1120px;
+            background: var(--bg-shell);
+            border: 1px solid var(--border-bright);
+            border-radius: 16px;
+            padding: 16px 20px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            position: relative;
+        }
+
+        /* -------------------------------------------------------------------
+           1. Top App Bar
+        ------------------------------------------------------------------- */
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .top-bar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .brand-logo {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            color: var(--accent-en);
+            margin: 0;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-badge::before {
+            content: "";
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-disconnected {
+            background: rgba(71, 85, 105, 0.35);
+            color: #cbd5e1;
+            border: 1px solid #475569;
+        }
+        .status-disconnected::before {
+            background: #94a3b8;
+        }
+
+        .status-connected {
+            background: rgba(22, 163, 74, 0.2);
+            color: #4ade80;
+            border: 1px solid rgba(74, 222, 128, 0.35);
+        }
+        .status-connected::before {
+            background: #4ade80;
+            box-shadow: 0 0 8px #4ade80;
+        }
+
+        .top-meta-divider {
+            color: #334155;
+            font-size: 14px;
+        }
+
+        .top-meta-item {
+            font-size: 13px;
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .top-meta-item strong {
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        .latency-pill {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            background: rgba(56, 189, 248, 0.12);
+            color: var(--accent-en);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        .top-bar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .view-mode-label {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .mode-switch {
+            display: inline-flex;
+            background: #070b14;
+            padding: 3px;
+            border-radius: 999px;
+            border: 1px solid var(--border-bright);
+        }
+
+        .mode-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .mode-btn.active {
+            background: var(--brand-blue);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4);
+        }
+
+        /* -------------------------------------------------------------------
+           2. Video Stage (Adapts between Immersive PiP & Full Split Grid)
+        ------------------------------------------------------------------- */
+        .video-stage {
+            position: relative;
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #020617;
+            border: 1px solid var(--border-bright);
+        }
+
+        /* Mode A: Immersive Subtitles Layout */
+        .app-shell.mode-immersive .video-stage {
+            aspect-ratio: 16 / 9;
+            max-height: 60vh;
+        }
+
+        .app-shell.mode-immersive .video-box.remote {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        .app-shell.mode-immersive .video-box.local {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            width: 220px;
+            aspect-ratio: 16 / 10;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+            z-index: 10;
+            background: #0f172a;
+        }
+
+        /* Mode B: Full Conversation Layout (50/50 Grid) */
+        .app-shell.mode-full .video-stage {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            background: transparent;
+            border: none;
+            border-radius: 0;
+        }
+
+        .app-shell.mode-full .video-box {
+            aspect-ratio: 16 / 10;
+            background: #020617;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid var(--border-bright);
+            position: relative;
+        }
+
+        .video-box video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            background: #020617;
+        }
+
+        .video-box.local video {
+            transform: scaleX(-1);
+        }
+
+        .speaker-pill {
+            position: absolute;
+            z-index: 5;
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(6px);
+            color: var(--text-main);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            font-weight: 600;
+            pointer-events: none;
+        }
+
+        .speaker-pill.remote-pill {
+            top: 14px;
+            left: 14px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+        }
+
+        .speaker-pill.local-pill {
+            bottom: 8px;
+            left: 8px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+        }
+
+        .emotion-badge {
+            position: absolute;
+            z-index: 6;
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(6px);
+            color: #e2e8f0;
+            border: 1px solid rgba(192, 132, 252, 0.35);
+            border-radius: 999px;
+            font-weight: 600;
+            pointer-events: none;
+            display: none;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .emotion-badge.remote-emotion {
+            top: 14px;
+            right: 14px;
+            padding: 6px 13px;
+            font-size: 12px;
+        }
+
+        .emotion-badge.local-emotion {
+            top: 8px;
+            left: 8px;
+            padding: 3px 9px;
+            font-size: 10px;
+            border-color: rgba(56, 189, 248, 0.35);
+        }
+
+        .signal-bars {
+            position: absolute;
+            bottom: 8px;
+            right: 10px;
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 12px;
+            z-index: 5;
+        }
+        .signal-bars span {
+            width: 3px;
+            background: #22c55e;
+            border-radius: 1px;
+        }
+        .signal-bars span:nth-child(1) { height: 4px; }
+        .signal-bars span:nth-child(2) { height: 7px; }
+        .signal-bars span:nth-child(3) { height: 10px; }
+        .signal-bars span:nth-child(4) { height: 12px; }
+
+        /* -------------------------------------------------------------------
+           3. Single Incoming Translation Subtitle Bar (Immersive Mode)
+        ------------------------------------------------------------------- */
+        .subtitle-bar {
+            background: #0e1628;
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            min-height: 84px;
+        }
+
+        .app-shell.mode-full .subtitle-bar {
+            display: none;
+        }
+
+        .subtitle-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .translate-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 700;
+            flex-shrink: 0;
+            background: rgba(56, 189, 248, 0.12);
+            color: var(--accent-en);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+        }
+
+        .app-shell.role-ru .translate-icon {
+            background: rgba(192, 132, 252, 0.12);
+            color: var(--accent-ru);
+            border-color: rgba(192, 132, 252, 0.25);
+        }
+
+        .subtitle-content {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .subtitle-header-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .subtitle-direction-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--accent-en);
+        }
+
+        .app-shell.role-ru .subtitle-direction-label {
+            color: var(--accent-ru);
+        }
+
+        .live-activity-pill {
+            font-size: 11px;
+            color: #cbd5e1;
+            background: rgba(255, 255, 255, 0.08);
+            padding: 2px 8px;
+            border-radius: 999px;
+            display: none;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .live-activity-pill.active {
+            display: inline-flex;
+        }
+
+        .vocal-tone-pill {
+            font-size: 11px;
+            font-weight: 600;
+            color: #fbbf24;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            padding: 2px 9px;
+            border-radius: 999px;
+            display: none;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .subtitle-quote {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-main);
+            line-height: 1.35;
+            word-wrap: break-word;
+        }
+
+        .subtitle-quote.placeholder {
+            color: #64748b;
+            font-weight: 400;
+            font-size: 14px;
+            font-style: italic;
+        }
+
+        .history-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+
+        .history-btn:hover {
+            background: #334155;
+        }
+
+        /* -------------------------------------------------------------------
+           4. Dual Transcript Panels (Full Conversation & History View)
+        ------------------------------------------------------------------- */
+        .transcript-grid {
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .app-shell.mode-full .transcript-grid,
+        .app-shell.show-history .transcript-grid {
+            display: grid;
+        }
+
+        .panel {
+            background: #090e1a;
+            border: 1px solid var(--border-bright);
+            border-radius: 10px;
+            padding: 12px 14px;
+            height: 250px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel h2 {
+            margin: 0 0 8px 0;
+            font-size: 13px;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: 6px;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .feed {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 13px;
+            padding-right: 4px;
+        }
+
+        .msg {
+            padding: 8px 11px;
+            border-radius: 6px;
+            line-height: 1.4;
+        }
+
+        .msg-en,
+        .msg-cs {
+            background: rgba(14, 165, 233, 0.16);
+            border-left: 3px solid var(--accent-en);
+        }
+
+        .msg-ru,
+        .msg-de {
+            background: rgba(168, 85, 247, 0.16);
+            border-left: 3px solid var(--accent-ru);
+        }
+
+        .msg-telemetry {
+            background: rgba(15, 23, 42, 0.85);
+            border-left: 3px solid #22c55e;
+            font-size: 11px;
+            color: #94a3b8;
+            padding: 5px 10px;
+        }
+
+        .msg-ser {
+            background: rgba(15, 23, 42, 0.85);
+            border-left: 3px solid #f59e0b;
+            font-size: 11px;
+            color: #cbd5e1;
+            padding: 5px 10px;
+        }
+
+        .msg-partial {
+            font-style: italic;
+            opacity: 0.72;
+        }
+
+        .msg-meta {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 3px;
+        }
+
+        /* -------------------------------------------------------------------
+           5. Bottom Control Dock (Pre-Call Setup <-> In-Call Actions)
+        ------------------------------------------------------------------- */
+        .bottom-dock {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding-top: 4px;
+        }
+
+        .precall-bar {
+            width: 100%;
+            background: #0f172a;
+            border: 1px solid var(--border-bright);
+            border-radius: 12px;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .app-shell.in-call .precall-bar {
+            display: none;
+        }
+
+        .app-shell.in-call.show-settings .precall-bar {
+            display: flex;
+            position: absolute;
+            bottom: 60px;
+            z-index: 30;
+            max-width: 780px;
+            background: rgba(15, 23, 42, 0.96);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+        }
+
+        .setup-fields {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .field-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        input, select {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-bright);
+            background: #070b14;
+            color: var(--text-main);
+            font-size: 13px;
+        }
+
+        .aud-notice-inline {
+            font-size: 12px;
+            color: #fbbf24;
+            background: rgba(120, 53, 15, 0.35);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            padding: 6px 10px;
+            border-radius: 6px;
+        }
+
+        button.start {
+            background: var(--brand-blue);
+            color: #ffffff;
+            border: none;
+            padding: 9px 20px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button.start:hover {
+            background: #0369a1;
+        }
+
+        .incall-bar {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            width: 100%;
+            padding: 4px 0;
+        }
+
+        .app-shell.in-call .incall-bar {
+            display: flex;
+        }
+
+        .ctrl-btn {
+            background: #172033;
+            border: 1px solid #2e3c56;
+            color: var(--text-main);
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+        }
+
+        .ctrl-btn:hover {
+            background: #1e293b;
+            border-color: #475569;
+        }
+
+        .ctrl-btn.toggled-off {
+            background: rgba(220, 38, 38, 0.2);
+            border-color: #ef4444;
+            color: #fca5a5;
+        }
+
+        .dock-divider {
+            width: 1px;
+            height: 24px;
+            background: var(--border-bright);
+            margin: 0 4px;
+        }
+
+        button.stop {
+            background: var(--danger-red);
+            color: #ffffff;
+            border: none;
+            padding: 9px 22px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+            transition: background 0.2s;
+        }
+
+        button.stop:hover {
+            background: #b91c1c;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 768px) {
+            body { padding: 6px; }
+            .app-shell { padding: 12px; gap: 10px; }
+            .app-shell.mode-immersive .video-stage {
+                aspect-ratio: 4 / 3;
+            }
+            .app-shell.mode-immersive .video-box.local {
+                width: 120px;
+                bottom: 10px;
+                right: 10px;
+            }
+            .app-shell.mode-full .video-stage,
+            .transcript-grid {
+                grid-template-columns: 1fr;
+            }
+            .subtitle-bar {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .history-btn {
+                align-self: flex-end;
+            }
+            .subtitle-quote {
+                font-size: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="appShell" class="app-shell mode-immersive role-en">
+
+    <!-- 1. TOP HEADER BAR -->
+    <div class="top-bar">
+        <div class="top-bar-left">
+            <h1 class="brand-logo">SEAMLESS</h1>
+            <span id="statusBadge" class="status-badge status-disconnected">Disconnected</span>
+            <span class="top-meta-divider">|</span>
+            <span class="top-meta-item">Room: <strong id="topRoomLabel">siddharth-anna</strong></span>
+            <span id="topPinBadge" class="top-meta-item">🔓 Open Room</span>
+            <span id="topLatencyBadge" class="latency-pill" title="Post-ASR End-to-End Pipeline Latency (Translation + Queue + TTS)">
+                ⚡ E2E: -- ms
+            </span>
+        </div>
+
+        <div class="top-bar-right">
+            <span class="view-mode-label">View Mode:</span>
+            <div class="mode-switch">
+                <button type="button" id="btnModeImmersive" class="mode-btn active" onclick="setViewMode('immersive')">Immersive Subtitles</button>
+                <button type="button" id="btnModeFull" class="mode-btn" onclick="setViewMode('full')">Full Conversation</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. P2P VIDEO STAGE -->
+    <div class="video-stage">
+        <!-- Remote Participant Video -->
+        <div class="video-box remote">
+            <span id="remoteSpeakerBadge" class="speaker-pill remote-pill">Other participant</span>
+            <span id="remoteEmotionPill" class="emotion-badge remote-emotion" title="Remote Visual Expression (VER)">
+                😐 Neutral
+            </span>
+            <video id="remoteVideo" autoplay playsinline></video>
+        </div>
+
+        <!-- Local Participant Video -->
+        <div class="video-box local">
+            <span id="localEmotionPill" class="emotion-badge local-emotion" title="Local Visual Expression (VER)">
+                😐 Neutral
+            </span>
+            <video id="localVideo" autoplay playsinline muted></video>
+            <span id="localSpeakerBadge" class="speaker-pill local-pill">You (English)</span>
+            <div class="signal-bars" title="Local Media Active">
+                <span></span><span></span><span></span><span></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. SINGLE INCOMING TRANSLATION SUBTITLE BAR (IMMERSIVE MODE) -->
+    <div class="subtitle-bar">
+        <div class="subtitle-left">
+            <div class="translate-icon">文A</div>
+            <div class="subtitle-content">
+                <div class="subtitle-header-row">
+                    <span id="subtitleDirectionLabel" class="subtitle-direction-label">
+                        Translation into your language
+                    </span>
+                    <span id="vocalTonePill" class="vocal-tone-pill" title="Speech Emotion Recognition (Acoustic Prosody SER)">
+                        🎙️ Vocal Tone: Neutral
+                    </span>
+                    <span id="liveActivityPill" class="live-activity-pill">
+                        • Listening...
+                    </span>
+                </div>
+                <div id="immersiveSubtitleText" class="subtitle-quote placeholder">
+                    Loading supported languages...
+                </div>
+            </div>
+        </div>
+
+        <button type="button" class="history-btn" onclick="toggleHistoryDrawer()">
+            💬 Conversation History
+        </button>
+    </div>
+
+    <!-- 4. DUAL TRANSCRIPT PANELS (FULL CONVERSATION MODE & HISTORY DRAWER) -->
+    <div class="transcript-grid">
+        <div class="panel">
+            <h2>
+                <span id="feedLocalLabel">Your Language Feed</span>
+                <span style="font-size: 11px; color: #38bdf8;">YOU</span>
+            </h2>
+            <div id="feedLocal" class="feed"></div>
+        </div>
+        <div class="panel">
+            <h2>
+                <span id="feedRemoteLabel">Other Participant Feed</span>
+                <span style="font-size: 11px; color: #c084fc;">PEER</span>
+            </h2>
+            <div id="feedRemote" class="feed"></div>
+        </div>
+    </div>
+
+    <!-- 5. BOTTOM CONTROL DOCK -->
+    <div class="bottom-dock">
+
+        <!-- Pre-Call Setup Bar -->
+        <div class="precall-bar">
+            <div class="setup-fields">
+                <div class="field-group">
+                    <label for="roomIdInput">Room ID:</label>
+                    <input type="text" id="roomIdInput" value="siddharth-anna" style="width: 135px;" oninput="syncTopBarMeta()">
+                </div>
+
+                <div class="field-group">
+                    <label for="roomPin">PIN:</label>
+                    <input type="password" id="roomPin" placeholder="Optional PIN" maxlength="16" style="width: 105px;" oninput="syncTopBarMeta()">
+                </div>
+
+                <div class="field-group">
+                    <label for="roleSelect">I speak:</label>
+                    <select id="roleSelect" onchange="syncRoleAdaptation()">
+                        <option value="">Loading languages...</option>
+                    </select>
+                </div>
+
+                <span class="aud-notice-inline" title="AUD-C02: Synthesized speech must not feedback into the microphone.">
+                    🎧 AUD-C02: Wear Headphones
+                </span>
+            </div>
+
+            <button id="btnConnect" class="start" onclick="startCall()" disabled>Join Call</button>
+        </div>
+
+        <!-- In-Call Control Bar -->
+        <div class="incall-bar">
+            <button type="button" id="btnMute" class="ctrl-btn" onclick="toggleMute()">
+                🎙️ Mute
+            </button>
+
+            <button type="button" id="btnVideo" class="ctrl-btn" onclick="toggleVideo()">
+                📹 Stop Video
+            </button>
+
+            <button type="button" id="btnSettings" class="ctrl-btn" onclick="toggleSettingsPopover()">
+                ⚙️ Settings
+            </button>
+
+            <div class="dock-divider"></div>
+
+            <button id="btnDisconnect" class="stop" onclick="stopCall()" disabled>
+                📞 Leave Call
+            </button>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    let ws = null;
+    let audioContext = null;
+    let localMediaStream = null;
+    let processorNode = null;
+    let isConnected = false;
+    let playbackQueue = [];
+    let isPlaying = false;
+    let hasAlertedRejection = false;
+    let peerConnection = null;
+    let iceCandidateQueue = [];
+
+    // Hardware & UI State
+    let isMicMuted = false;
+    let isVideoStopped = false;
+    let currentViewMode = "immersive";
+    let supportedLanguagesLoaded = false;
+
+    const EMOTION_ICONS = {
+        Neutral: "😐",
+        Happy: "😊",
+        Surprised: "😲",
+        Sad: "😔",
+        Angry: "😠"
+    };
+
+    const LANGUAGE_NAMES = {};
+
+    const iceServers = {
+        iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" },
+            { urls: "stun:stun2.l.google.com:19302" }
+        ]
+    };
+
+    // -------------------------------------------------------------------------
+    // Dynamic Role Adaptation & Mode Switching
+    // -------------------------------------------------------------------------
+
+    function syncTopBarMeta() {
+        const roomVal = document.getElementById("roomIdInput").value.trim() || "unnamed";
+        const pinVal = document.getElementById("roomPin").value.trim();
+        document.getElementById("topRoomLabel").textContent = roomVal;
+        document.getElementById("topPinBadge").textContent = pinVal ? "🔒 PIN Protected" : "🔓 Open Room";
+    }
+
+    async function loadSupportedLanguages() {
+        const selector = document.getElementById("roleSelect");
+        const connectButton = document.getElementById("btnConnect");
+        try {
+            const response = await fetch("/languages");
+            if (!response.ok) {
+                throw new Error(`Language list request failed (${response.status}).`);
+            }
+
+            const languages = await response.json();
+            if (!Array.isArray(languages) || languages.length === 0) {
+                throw new Error("The server returned no supported languages.");
+            }
+
+            selector.replaceChildren();
+            for (const language of languages) {
+                if (
+                    typeof language.code !== "string"
+                    || typeof language.name !== "string"
+                    || !language.code
+                    || !language.name
+                ) {
+                    throw new Error("The server returned an invalid language entry.");
+                }
+
+                LANGUAGE_NAMES[language.code] = language.name;
+                const option = document.createElement("option");
+                option.value = language.code;
+                option.textContent = language.name;
+                selector.appendChild(option);
+            }
+
+            selector.value = LANGUAGE_NAMES.en ? "en" : languages[0].code;
+            supportedLanguagesLoaded = true;
+            syncRoleAdaptation();
+            updateControls(false);
+        } catch (error) {
+            console.error("Could not load supported languages:", error);
+            selector.replaceChildren(new Option("Languages unavailable", ""));
+            selector.disabled = true;
+            connectButton.disabled = true;
+            document.getElementById("immersiveSubtitleText").textContent =
+                "Could not load supported languages. Refresh the page to try again.";
+        }
+    }
+
+    function syncRoleAdaptation() {
+        const role = document.getElementById("roleSelect").value;
+        const languageName = LANGUAGE_NAMES[role] || "your language";
+        const shell = document.getElementById("appShell");
+        const remoteBadge = document.getElementById("remoteSpeakerBadge");
+        const localBadge = document.getElementById("localSpeakerBadge");
+        const subDirection = document.getElementById("subtitleDirectionLabel");
+        const subText = document.getElementById("immersiveSubtitleText");
+
+        ["en", "ru", "cs", "de"].forEach(language => {
+            shell.classList.remove(`role-${language}`);
+        });
+        shell.classList.add(`role-${role}`);
+
+        remoteBadge.textContent = "Other participant (waiting)";
+        localBadge.textContent = `You (${languageName})`;
+        document.getElementById("feedLocalLabel").textContent = `${languageName} Feed`;
+        subDirection.textContent = `Translation into ${languageName}`;
+        if (subText.classList.contains("placeholder")) {
+            subText.textContent = `Waiting for translated speech in ${languageName}...`;
+        }
+    }
+
+    function setViewMode(mode) {
+        currentViewMode = mode;
+        const shell = document.getElementById("appShell");
+        const btnImmersive = document.getElementById("btnModeImmersive");
+        const btnFull = document.getElementById("btnModeFull");
+
+        shell.classList.remove("mode-immersive", "mode-full", "show-history");
+        shell.classList.add(`mode-${mode}`);
+
+        btnImmersive.classList.toggle("active", mode === "immersive");
+        btnFull.classList.toggle("active", mode === "full");
+    }
+
+    function toggleHistoryDrawer() {
+        const shell = document.getElementById("appShell");
+        if (currentViewMode === "full") return;
+        shell.classList.toggle("show-history");
+    }
+
+    function toggleSettingsPopover() {
+        const shell = document.getElementById("appShell");
+        shell.classList.toggle("show-settings");
+    }
+
+    function toggleMute() {
+        if (!localMediaStream) return;
+        isMicMuted = !isMicMuted;
+        localMediaStream.getAudioTracks().forEach(track => {
+            track.enabled = !isMicMuted;
+        });
+        const btnMute = document.getElementById("btnMute");
+        btnMute.innerHTML = isMicMuted ? "🔇 Unmute" : "🎙️ Mute";
+        btnMute.classList.toggle("toggled-off", isMicMuted);
+    }
+
+    function toggleVideo() {
+        if (!localMediaStream) return;
+        isVideoStopped = !isVideoStopped;
+        localMediaStream.getVideoTracks().forEach(track => {
+            track.enabled = !isVideoStopped;
+        });
+        const btnVideo = document.getElementById("btnVideo");
+        btnVideo.innerHTML = isVideoStopped ? "🚫 Start Video" : "📹 Stop Video";
+        btnVideo.classList.toggle("toggled-off", isVideoStopped);
+
+        if (isVideoStopped) {
+            document.getElementById("localEmotionPill").style.display = "none";
+        }
+    }
+
+    function updateImmersiveSubtitle(text) {
+        const subText = document.getElementById("immersiveSubtitleText");
+        const activityPill = document.getElementById("liveActivityPill");
+        activityPill.classList.remove("active");
+        subText.classList.remove("placeholder");
+        subText.textContent = `“${text}”`;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Media Lifecycle & WebSocket Pipeline
+    // -------------------------------------------------------------------------
+
+    async function startCall() {
+        const roomId = document.getElementById("roomIdInput").value.trim();
+        const role = document.getElementById("roleSelect").value;
+        const pin = document.getElementById("roomPin").value.trim();
+        if (!roomId) return alert("Please enter a Room ID.");
+
+        hasAlertedRejection = false;
+        iceCandidateQueue = [];
+        isMicMuted = false;
+        isVideoStopped = false;
+        syncTopBarMeta();
+        syncRoleAdaptation();
+
+        try {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            localMediaStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    channelCount: 1,
+                    sampleRate: 16000,
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                },
+                video: {
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
+                    frameRate: { ideal: 15, max: 20 }
+                }
+            });
+
+            const localVideo = document.getElementById("localVideo");
+            localVideo.srcObject = localMediaStream;
+            localVideo.play().catch(e => console.warn("Local video play warning:", e));
+
+        } catch (err) {
+            alert("Media capture failed (camera/microphone): " + err.message);
+            return;
+        }
+
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        let wsUrl = `${protocol}//${window.location.host}/ws/call/${encodeURIComponent(roomId)}?lang=${encodeURIComponent(role)}`;
+        if (pin) {
+            wsUrl += `&pin=${encodeURIComponent(pin)}`;
+        }
+
+        ws = new WebSocket(wsUrl);
+        const callSocket = ws;
+        callSocket.binaryType = "arraybuffer";
+
+        callSocket.onopen = () => {
+            if (ws !== callSocket) return;
+            console.log("WebSocket connected. Awaiting server handshake...");
+        };
+
+        callSocket.onmessage = async (event) => {
+            if (ws !== callSocket) return;
+            if (typeof event.data === "string") {
+                handleJsonMessage(JSON.parse(event.data));
+            } else if (event.data instanceof ArrayBuffer) {
+                handleIncomingAudio(event.data);
+            }
+        };
+
+        callSocket.onerror = (err) => console.error("WebSocket error:", err);
+
+        callSocket.onclose = (event) => {
+            if (ws !== callSocket) return;
+            stopCall();
+            if (event.code === 1008 && !hasAlertedRejection) {
+                alert("Connection Rejected: " + (event.reason || "Access denied."));
+            }
+        };
+    }
+
+    function setupMicrophoneProcessing() {
+        const audioTracks = localMediaStream.getAudioTracks();
+        if (audioTracks.length === 0) return;
+
+        const audioOnlyStream = new MediaStream([audioTracks[0]]);
+        const source = audioContext.createMediaStreamSource(audioOnlyStream);
+        processorNode = audioContext.createScriptProcessor(4096, 1, 1);
+
+        processorNode.onaudioprocess = (e) => {
+            if (!isConnected || isMicMuted || ws.readyState !== WebSocket.OPEN) return;
+            const float32Array = e.inputBuffer.getChannelData(0);
+            const pcm16 = new Int16Array(float32Array.length);
+
+            for (let i = 0; i < float32Array.length; i++) {
+                const s = Math.max(-1, Math.min(1, float32Array[i]));
+                pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
+
+            ws.send(pcm16.buffer);
+        };
+
+        source.connect(processorNode);
+        processorNode.connect(audioContext.destination);
+    }
+
+    function handleIncomingAudio(arrayBuffer) {
+        playbackQueue.push(arrayBuffer);
+        if (!isPlaying) {
+            playNextAudioChunk();
+        }
+    }
+
+    function playNextAudioChunk() {
+        if (playbackQueue.length === 0) {
+            isPlaying = false;
+            return;
+        }
+
+        isPlaying = true;
+        const rawBuffer = playbackQueue.shift();
+
+        audioContext.decodeAudioData(rawBuffer.slice(0), (audioBuffer) => {
+            const bufferSource = audioContext.createBufferSource();
+            bufferSource.buffer = audioBuffer;
+            bufferSource.connect(audioContext.destination);
+            bufferSource.onended = () => {
+                playNextAudioChunk();
+            };
+            bufferSource.start();
+        }, (err) => {
+            console.error("Audio decoding error:", err);
+            playNextAudioChunk();
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // WebRTC Direct P2P Video Transport (Video Only - Audio over WebSocket)
+    // -------------------------------------------------------------------------
+
+    function createPeerConnection() {
+        if (peerConnection) return;
+
+        console.log("Initializing RTCPeerConnection with STUN servers.");
+        peerConnection = new RTCPeerConnection(iceServers);
+
+        if (localMediaStream) {
+            const videoTracks = localMediaStream.getVideoTracks();
+            if (videoTracks.length > 0) {
+                peerConnection.addTrack(videoTracks[0], localMediaStream);
+            }
+        }
+
+        peerConnection.ontrack = (event) => {
+            const remoteVideo = document.getElementById("remoteVideo");
+            if (event.streams && event.streams[0]) {
+                remoteVideo.srcObject = event.streams[0];
+            } else {
+                const inboundStream = new MediaStream([event.track]);
+                remoteVideo.srcObject = inboundStream;
+            }
+            remoteVideo.play().catch(e => console.warn("Remote video auto-play prevented:", e));
+        };
+
+        peerConnection.onicecandidate = (event) => {
+            if (event.candidate) {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: "webrtc_ice_candidate",
+                        candidate: event.candidate.toJSON ? event.candidate.toJSON() : {
+                            candidate: event.candidate.candidate,
+                            sdpMid: event.candidate.sdpMid,
+                            sdpMLineIndex: event.candidate.sdpMLineIndex
+                        }
+                    }));
+                }
+            }
+        };
+    }
+
+    async function initiateWebRtcOffer() {
+        createPeerConnection();
+        try {
+            const offer = await peerConnection.createOffer({
+                offerToReceiveVideo: true,
+                offerToReceiveAudio: false
+            });
+            await peerConnection.setLocalDescription(offer);
+            ws.send(JSON.stringify({
+                type: "webrtc_offer",
+                sdp: peerConnection.localDescription
+            }));
+        } catch (err) {
+            console.error("Failed to create WebRTC offer:", err);
+        }
+    }
+
+    async function handleWebRtcOffer(sdp) {
+        createPeerConnection();
+        try {
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(sdp));
+            while (iceCandidateQueue.length > 0) {
+                const candidate = iceCandidateQueue.shift();
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+            }
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+            ws.send(JSON.stringify({
+                type: "webrtc_answer",
+                sdp: peerConnection.localDescription
+            }));
+        } catch (err) {
+            console.error("Failed handling WebRTC offer:", err);
+        }
+    }
+
+    async function handleWebRtcAnswer(sdp) {
+        if (!peerConnection) return;
+        try {
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(sdp));
+            while (iceCandidateQueue.length > 0) {
+                const candidate = iceCandidateQueue.shift();
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+            }
+        } catch (err) {
+            console.error("Failed setting remote description from answer:", err);
+        }
+    }
+
+    async function handleRemoteIceCandidate(candidateData) {
+        if (!candidateData) return;
+        if (peerConnection && peerConnection.remoteDescription && peerConnection.remoteDescription.type) {
+            try {
+                await peerConnection.addIceCandidate(new RTCIceCandidate(candidateData));
+            } catch (err) {
+                console.error("Error adding remote ICE candidate:", err);
+            }
+        } else {
+            iceCandidateQueue.push(candidateData);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Event Dispatch & Protocol Handling
+    // -------------------------------------------------------------------------
+
+    function handleJsonMessage(data) {
+        const feedLocal = document.getElementById("feedLocal");
+        const feedRemote = document.getElementById("feedRemote");
+        const myRole = document.getElementById("roleSelect").value;
+
+        if (data.type === "handshake") {
+            isConnected = true;
+            updateControls(true);
+            setupMicrophoneProcessing();
+            if (typeof window.startVisualEmotionEngine === "function") {
+                window.startVisualEmotionEngine();
+            }
+            return;
+        }
+
+        if (data.type === "peer_joined") {
+            const peerName = LANGUAGE_NAMES[data.peer] || data.peer.toUpperCase();
+            document.getElementById("remoteSpeakerBadge").textContent =
+                `Other participant (${peerName})`;
+            document.getElementById("feedRemoteLabel").textContent = `${peerName} Feed`;
+            document.getElementById("liveActivityPill").classList.remove("active");
+            if (data.initiator) {
+                initiateWebRtcOffer();
+            }
+            return;
+        }
+
+        if (data.type === "call_ended") {
+            stopCall();
+            alert(data.reason || "The call has ended.");
+            return;
+        }
+
+        if (data.type === "webrtc_offer") {
+            handleWebRtcOffer(data.sdp);
+            return;
+        }
+
+        if (data.type === "webrtc_answer") {
+            handleWebRtcAnswer(data.sdp);
+            return;
+        }
+
+        if (data.type === "webrtc_ice_candidate") {
+            handleRemoteIceCandidate(data.candidate);
+            return;
+        }
+
+        if (data.type === "emotion_ver") {
+            const remotePill = document.getElementById("remoteEmotionPill");
+            if (remotePill && data.emotion) {
+                const icon = EMOTION_ICONS[data.emotion] || "😐";
+                const pct = Math.round((data.confidence || 0) * 100);
+                remotePill.style.display = "inline-flex";
+                remotePill.textContent = `${icon} ${data.emotion} (${pct}%)`;
+            }
+            return;
+        }
+
+        if (data.type === "emotion_ser") {
+            const icon = EMOTION_ICONS[data.emotion] || "😐";
+            const pct = Math.round((data.confidence || 0) * 100);
+            if (data.speaker !== myRole) {
+                const tonePill = document.getElementById("vocalTonePill");
+                if (tonePill) {
+                    tonePill.style.display = "inline-flex";
+                    tonePill.textContent = `🎙️ Vocal Tone: ${icon} ${data.emotion} (${pct}%)`;
+                }
+            }
+            const speakerFeed = data.speaker === myRole ? feedLocal : feedRemote;
+            if (speakerFeed) {
+                const f = data.features || {};
+                appendMessage(
+                    speakerFeed,
+                    "msg-ser",
+                    `🎙️ Speech Emotion (${data.speaker.toUpperCase()}) • ${data.latency_ms}ms`,
+                    `${icon} ${data.emotion} (${pct}%) | F0: ${f.mean_f0_hz || 0}Hz (±${f.std_f0_hz || 0}) | RMS: ${f.mean_rms || 0} | Rate: ${f.syllable_rate || 0}/s`
+                );
+            }
+            return;
+        }
+
+        if (data.type === "error") {
+            hasAlertedRejection = true;
+            alert("Connection Rejected: " + (data.message || "Access denied."));
+            return;
+        }
+
+        if (data.type === "transcript") {
+            const feed = data.speaker === myRole ? feedLocal : feedRemote;
+            updateTranscriptElement(feed, data.speaker, data.text, data.is_final);
+
+            if (data.speaker !== myRole) {
+                const activityPill = document.getElementById("liveActivityPill");
+                if (!data.is_final) {
+                    const speakerName = LANGUAGE_NAMES[data.speaker] || data.speaker.toUpperCase();
+                    activityPill.textContent = `• ${speakerName} speaker is speaking...`;
+                    activityPill.classList.add("active");
+                } else {
+                    activityPill.textContent = "• Translating...";
+                    activityPill.classList.add("active");
+                }
+            }
+        } else if (data.type === "translation") {
+            const feed = data.target === myRole ? feedLocal : feedRemote;
+            appendMessage(
+                feed,
+                `msg-${data.target}`,
+                `[Translated from ${data.speaker.toUpperCase()} - ${data.latency_seconds}s]`,
+                data.text
+            );
+
+            if (data.target === myRole) {
+                updateImmersiveSubtitle(data.text);
+            }
+        } else if (data.type === "latency_metrics") {
+            const m = data.metrics;
+            const latBadge = document.getElementById("topLatencyBadge");
+            if (latBadge && m) {
+                latBadge.style.display = "inline-flex";
+                latBadge.textContent = `⚡ E2E: ${m.e2e_pipeline_ms}ms (MT: ${m.translation_ms}ms | TTS: ${m.tts_total_ms}ms)`;
+            }
+            const targetFeed = data.target === myRole ? feedLocal : feedRemote;
+            if (targetFeed && m) {
+                appendMessage(
+                    targetFeed,
+                    "msg-telemetry",
+                    `⚡ Telemetry (${data.speaker.toUpperCase()} → ${data.target.toUpperCase()})`,
+                    `E2E: ${m.e2e_pipeline_ms}ms | MT: ${m.translation_ms}ms | Queue: ${m.queue_wait_ms}ms | TTFA: ${m.ttfa_ms}ms | TTS: ${m.tts_total_ms}ms | ASR Stream: ${m.asr_stream_ms}ms`
+                );
+            }
+        }
+    }
+
+    let activePartialElem = {};
+
+    function updateTranscriptElement(feed, speaker, text, isFinal) {
+        if (!isFinal) {
+            if (!activePartialElem[speaker]) {
+                activePartialElem[speaker] = document.createElement("div");
+                activePartialElem[speaker].className = `msg msg-${speaker} msg-partial`;
+                feed.appendChild(activePartialElem[speaker]);
+            }
+            activePartialElem[speaker].innerHTML = `<div class="msg-meta">${speaker.toUpperCase()} (speaking...)</div>${text}`;
+            feed.scrollTop = feed.scrollHeight;
+        } else {
+            if (activePartialElem[speaker]) {
+                activePartialElem[speaker].remove();
+                activePartialElem[speaker] = null;
+            }
+            appendMessage(feed, `msg-${speaker}`, `${speaker.toUpperCase()} (Final)`, text);
+        }
+    }
+
+    function appendMessage(feed, cssClass, meta, text) {
+        const div = document.createElement("div");
+        div.className = `msg ${cssClass}`;
+        div.innerHTML = `<div class="msg-meta">${meta}</div>${text}`;
+        feed.appendChild(div);
+        feed.scrollTop = feed.scrollHeight;
+    }
+
+    function stopCall() {
+        isConnected = false;
+        playbackQueue = [];
+        isPlaying = false;
+        iceCandidateQueue = [];
+        activePartialElem = {};
+
+        if (typeof window.stopVisualEmotionEngine === "function") {
+            window.stopVisualEmotionEngine();
+        }
+
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+        }
+        const callSocket = ws;
+        ws = null;
+        if (
+            callSocket
+            && (callSocket.readyState === WebSocket.OPEN
+                || callSocket.readyState === WebSocket.CONNECTING)
+        ) {
+            callSocket.close();
+        }
+        if (processorNode) {
+            processorNode.disconnect();
+            processorNode = null;
+        }
+        if (localMediaStream) {
+            localMediaStream.getTracks().forEach(t => t.stop());
+            localMediaStream = null;
+        }
+        if (audioContext && audioContext.state !== "closed") {
+            audioContext.close();
+        }
+
+        document.getElementById("localVideo").srcObject = null;
+        document.getElementById("remoteVideo").srcObject = null;
+        const activityPill = document.getElementById("liveActivityPill");
+        activityPill.classList.remove("active");
+        activityPill.textContent = "• Listening...";
+        document.getElementById("vocalTonePill").style.display = "none";
+        document.getElementById("topLatencyBadge").style.display = "none";
+        document.getElementById("localEmotionPill").style.display = "none";
+        document.getElementById("remoteEmotionPill").style.display = "none";
+        document.getElementById("feedLocal").replaceChildren();
+        document.getElementById("feedRemote").replaceChildren();
+        document.getElementById("feedRemoteLabel").textContent = "Other Participant Feed";
+        const subtitle = document.getElementById("immersiveSubtitleText");
+        subtitle.classList.add("placeholder");
+        subtitle.textContent = `Waiting for translated speech in ${
+            LANGUAGE_NAMES[document.getElementById("roleSelect").value] || "your language"
+        }...`;
+        document.getElementById("remoteSpeakerBadge").textContent =
+            "Other participant (waiting)";
+
+        const btnMute = document.getElementById("btnMute");
+        btnMute.innerHTML = "🎙️ Mute";
+        btnMute.classList.remove("toggled-off");
+
+        const btnVideo = document.getElementById("btnVideo");
+        btnVideo.innerHTML = "📹 Stop Video";
+        btnVideo.classList.remove("toggled-off");
+
+        updateControls(false);
+    }
+
+    function updateControls(connected) {
+        const shell = document.getElementById("appShell");
+        shell.classList.toggle("in-call", connected);
+        if (!connected) {
+            shell.classList.remove("show-settings");
+        }
+
+        document.getElementById("btnConnect").disabled =
+            connected || !supportedLanguagesLoaded;
+        document.getElementById("btnDisconnect").disabled = !connected;
+        document.getElementById("roleSelect").disabled = connected;
+        document.getElementById("roomIdInput").disabled = connected;
+        document.getElementById("roomPin").disabled = connected;
+
+        const badge = document.getElementById("statusBadge");
+        badge.textContent = connected ? "Connected" : "Disconnected";
+        badge.className = `status-badge ${connected ? "status-connected" : "status-disconnected"}`;
+    }
+
+    syncTopBarMeta();
+    loadSupportedLanguages();
+</script>
+
+<!-- Increment 5A: Zero-Cost Client-Side Visual Emotion Recognition (MediaPipe CDN) -->
+<script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    let faceLandmarker = null;
+    let verIntervalId = null;
+    let lastSentEmotion = "";
+
+    async function initFaceLandmarker() {
+        if (faceLandmarker) return faceLandmarker;
+        const vision = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+                delegate: "CPU"
+            },
+            outputFaceBlendshapes: true,
+            runningMode: "VIDEO",
+            numFaces: 1
+        });
+        return faceLandmarker;
+    }
+
+    function classifyBlendshapes(categories) {
+        const s = {};
+        for (const c of categories) {
+            s[c.categoryName] = c.score;
+        }
+
+        const smile = ((s.mouthSmileLeft || 0) + (s.mouthSmileRight || 0)) * 0.5;
+        const frown = ((s.mouthFrownLeft || 0) + (s.mouthFrownRight || 0)) * 0.5;
+        const browDown = ((s.browDownLeft || 0) + (s.browDownRight || 0)) * 0.5;
+        const browInnerUp = s.browInnerUp || 0;
+        const eyeWide = ((s.eyeWideLeft || 0) + (s.eyeWideRight || 0)) * 0.5;
+        const eyeSquint = ((s.eyeSquintLeft || 0) + (s.eyeSquintRight || 0)) * 0.5;
+        const jawOpen = s.jawOpen || 0;
+        const mouthPress = ((s.mouthPressLeft || 0) + (s.mouthPressRight || 0)) * 0.5;
+        const noseSneer = ((s.noseSneerLeft || 0) + (s.noseSneerRight || 0)) * 0.5;
+
+        const happyScore = smile;
+        const angryScore = Math.max(browDown, (browDown * 0.65) + (noseSneer * 0.25) + (mouthPress * 0.25));
+        const sadScore = Math.max(
+            (frown * 0.75) + (browInnerUp * 0.45),
+            (browInnerUp * 0.60) + (eyeSquint * 0.35) + (frown * 0.35)
+        );
+        const surprisedScore = (eyeWide * 0.55) + (jawOpen * 0.45);
+
+        const thresholds = [
+            { emotion: "Happy", score: happyScore, min: 0.32 },
+            { emotion: "Angry", score: angryScore, min: 0.24 },
+            { emotion: "Sad", score: sadScore, min: 0.20 },
+            { emotion: "Surprised", score: surprisedScore, min: 0.26 }
+        ];
+
+        let best = null;
+        let bestMargin = 0;
+        for (const item of thresholds) {
+            const margin = item.score - item.min;
+            if (margin > bestMargin) {
+                bestMargin = margin;
+                best = item;
+            }
+        }
+
+        if (best) {
+            const conf = Math.min(0.99, Math.max(0.55, 0.55 + bestMargin * 1.2));
+            return { emotion: best.emotion, confidence: conf };
+        }
+
+        return { emotion: "Neutral", confidence: 0.85 };
+    }
+
+    window.startVisualEmotionEngine = async function () {
+        if (verIntervalId) return;
+        try {
+            await initFaceLandmarker();
+            console.log("MediaPipe FaceLandmarker VER engine initialized (CDN, 2 FPS).");
+        } catch (err) {
+            console.warn("MediaPipe VER initialization skipped (CDN unavailable):", err);
+            return;
+        }
+
+        verIntervalId = setInterval(() => {
+            if (!isConnected || isVideoStopped || !faceLandmarker) return;
+            const videoEl = document.getElementById("localVideo");
+            if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
+
+            try {
+                const results = faceLandmarker.detectForVideo(videoEl, performance.now());
+                if (results && results.faceBlendshapes && results.faceBlendshapes.length > 0) {
+                    const { emotion, confidence } = classifyBlendshapes(results.faceBlendshapes[0].categories);
+                    const localPill = document.getElementById("localEmotionPill");
+                    if (localPill) {
+                        const icon = EMOTION_ICONS[emotion] || "😐";
+                        localPill.style.display = "inline-flex";
+                        localPill.textContent = `${icon} ${emotion}`;
+                    }
+
+                    if (ws && ws.readyState === WebSocket.OPEN && emotion !== lastSentEmotion) {
+                        lastSentEmotion = emotion;
+                        ws.send(JSON.stringify({
+                            type: "emotion_ver",
+                            emotion: emotion,
+                            confidence: Number(confidence.toFixed(2))
+                        }));
+                    }
+                }
+            } catch (err) {
+                console.debug("VER frame inference warning:", err);
+            }
+        }, 500);
+    };
+
+    window.stopVisualEmotionEngine = function () {
+        if (verIntervalId) {
+            clearInterval(verIntervalId);
+            verIntervalId = null;
+        }
+        lastSentEmotion = "";
+    };
+</script>
+
+</body>
+</html>

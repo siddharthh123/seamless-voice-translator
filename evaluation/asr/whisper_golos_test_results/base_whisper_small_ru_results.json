@@ -1,0 +1,12 @@
+{
+  "model": "base_whisper_small_ru",
+  "model_path": "D:\\HuggingFace\\hub\\models--feelmadrain--whisper-small-ru\\snapshots\\2ac139168b0441cb0daedfdee065fb79d3bc2bf6",
+  "dataset": "bond005/sberdevices_golos_10h_crowd",
+  "samples": 50,
+  "WER": 0.18503937007874016,
+  "CER": 0.04859484777517564,
+  "total_audio_seconds": 197.22731249999998,
+  "total_audio_hours": 0.05478536458333333,
+  "total_inference_seconds": 110.57661699998425,
+  "real_time_factor": 0.5606557002594874
+}

@@ -1,0 +1,27 @@
+# Seamless Backend & Real-Time Streaming Dependencies (.venv - Python 3.13.7)
+
+# Web Framework, ASGI & Real-Time Transport
+fastapi==0.141.1
+uvicorn==0.52.3
+websockets==17.4
+
+# Data Validation & Configuration
+pydantic==2.13.4
+pydantic-settings==2.15.0
+email-validator==2.3.0
+python-dotenv==1.2.3
+
+# Database & Migrations
+SQLAlchemy==2.0.52
+alembic==1.19.1
+PyMySQL==1.2.0
+cryptography==50.0.2
+
+# Authentication & Security
+PyJWT==2.15.1
+argon2-cffi==25.1.0
+
+# Cloud Speech, Translation & Pilot Evaluation
+azure-cognitiveservices-speech==1.52.0
+requests==2.34.2
+jiwer==4.0.0
